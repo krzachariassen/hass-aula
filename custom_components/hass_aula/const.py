@@ -47,12 +47,14 @@ AUTH_METHODS = [AUTH_METHOD_APP, AUTH_METHOD_TOKEN]
 TOKEN_CODE_LENGTH = 6
 
 SERVICE_UPDATE_PRESENCE = "update_presence"
+SERVICE_REPORT_SICK = "report_sick"
 SERVICE_GET_THREAD_MESSAGES = "get_thread_messages"
 SERVICE_MARK_THREAD_READ = "mark_thread_read"
 SERVICE_DOWNLOAD_ATTACHMENT = "download_attachment"
 SERVICE_CLEAR_ATTACHMENTS = "clear_attachments"
 
 ATTR_ACTIVITY_TYPE = "activity_type"
+ATTR_SICK = "sick"
 ATTR_ATTACHMENT_ID = "attachment_id"
 ATTR_COMMENT = "comment"
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
