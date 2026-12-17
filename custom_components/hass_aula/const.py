@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from logging import Logger, getLogger
 
 from aula import ActivityType
@@ -104,6 +105,8 @@ REPEAT_PATTERNS: dict[str, str] = {
 PRESENCE_POLL_INTERVAL = 300  # 5 minutes
 # Two weeks, so the next planned day is still in reach across a week's school break.
 PRESENCE_PLAN_DAYS = 14
+# Who may pick a child up changes rarely: read it at most this often.
+PICKUP_RESPONSIBLES_INTERVAL = timedelta(hours=1)
 NOTIFICATIONS_POLL_INTERVAL = 300  # 5 minutes
 CALENDAR_POLL_INTERVAL = 3600  # 60 minutes
 MESSAGES_POLL_INTERVAL = 1800  # 30 minutes
