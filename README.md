@@ -114,6 +114,7 @@ Attributes holding text from school, such as messages, notifications, homework, 
 | `self_decider_start_time` | Start of today's self-decider window, as the day overview has it (what the Aula app shows); from today's presence template when the overview has none. Empty on a day that is not a self-decider day |
 | `self_decider_end_time` | End of that window |
 | `activity_type` | How the child leaves today: `picked_up_by`, `self_decider`, `send_home`, `go_home_with` or `drop_off_time`, as `update_presence` names them. A day changed for today alone wins over the repeating plan. Empty when nothing is planned today |
+| `pickup_responsibles` | Who may pick the child up, as the Aula app lists them: family with their relation (`Værge Et (Far)`) and saved suggestions by name, written as `update_presence`'s `exit_with` wants them. Read at most hourly; `null` until Aula has answered. |
 | `location` | Current reported location |
 | `sleep_intervals` | Naps as the institution registered them, e.g. `[{"id": 27707363, "startTime": "12:05:00", "endTime": "13:15:00"}]`. Mostly relevant for daycare. Passed through as delivered, so the keys are whatever the API sends |
 

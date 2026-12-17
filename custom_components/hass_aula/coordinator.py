@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import functools
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
 from aula import (
@@ -17,7 +17,14 @@ from aula import (
     HttpRequestError,
 )
 from aula.const import WIDGET_BIBLIOTEKET, WIDGET_EASYIQ_WEEKPLAN
-from aula.models import Message, MessageThread, MUTask, MUWeeklyPerson, Notification
+from aula.models import (
+    Message,
+    MessageThread,
+    MUTask,
+    MUWeeklyPerson,
+    Notification,
+    PickupPerson,
+)
 from aula.widgets import EasyIQChildNotInPortal, EasyIQWrongChildSession
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -39,6 +46,7 @@ from .const import (
     MU_TASKS_POLL_INTERVAL,
     MU_UGEPLAN_POLL_INTERVAL,
     NOTIFICATIONS_POLL_INTERVAL,
+    PICKUP_RESPONSIBLES_INTERVAL,
     PRESENCE_PLAN_DAYS,
     PRESENCE_POLL_INTERVAL,
     TRANSIENT_FAILURE_TOLERANCE,
@@ -173,6 +181,7 @@ class _PresenceChildData:
     __slots__ = (
         "activity_type",
         "overview",
+        "pickup_responsibles",
         "planned_days",
         "self_decider_end",
         "self_decider_start",
@@ -183,9 +192,11 @@ class _PresenceChildData:
         overview: DailyOverview | None,
         planned_days: list[DayTemplate],
         today: date,
+        pickup_responsibles: list[str] | None = None,
     ) -> None:
         self.overview = overview
         self.planned_days = planned_days
+        self.pickup_responsibles = pickup_responsibles
         planned = _todays_plan(planned_days, today)
         self.activity_type = _activity_name(planned.activity_type if planned else None)
         self.self_decider_start, self.self_decider_end = _self_decider_window(
@@ -218,6 +229,10 @@ class AulaPresenceCoordinator(
         self.client = client
         self.profile = profile
         self.token_manager = token_manager
+        # Who may pick each child up, as the Aula app lists them; read again at
+        # most every PICKUP_RESPONSIBLES_INTERVAL, since it rarely changes.
+        self._pickup: dict[int, list[str]] | None = None
+        self._pickup_read: datetime | None = None
 
     @_tolerate_transient_failures
     async def _async_update_data(self) -> dict[int, _PresenceChildData]:
@@ -236,19 +251,65 @@ class AulaPresenceCoordinator(
                     to_date=today + timedelta(days=PRESENCE_PLAN_DAYS),
                 ),
             )
+            await self._read_pickup_responsibles(child_ids)
 
         days_by_child = day_templates_by_child(templates)
+        pickup = self._pickup or {}
 
         return {
             child.id: _PresenceChildData(
                 overview=overview,
                 planned_days=days_by_child.get(child.id, []),
                 today=today,
+                pickup_responsibles=pickup.get(child.id),
             )
             for child, overview in zip(
                 self.profile.children, overview_results, strict=False
             )
         }
+
+    async def _read_pickup_responsibles(self, child_ids: list[int]) -> None:
+        """
+        Read who may pick each child up, when the last reading is old.
+
+        A failed reading keeps the last one: the list is a convenience for
+        update_presence's exit_with, never a reason to fail today's presence.
+        """
+        now = dt_util.utcnow()
+        if (
+            self._pickup_read is not None
+            and now - self._pickup_read < PICKUP_RESPONSIBLES_INTERVAL
+        ):
+            return
+        try:
+            answers = await self.client.get_pickup_responsibles(child_ids)
+        except HttpRequestError as err:
+            LOGGER.debug("Could not read pickup responsibles: %s", err)
+            return
+        self._pickup = {
+            answer.uni_student_id: pickup_names(answer.persons) for answer in answers
+        }
+        self._pickup_read = now
+
+
+def pickup_names(persons: list[PickupPerson]) -> list[str]:
+    """
+    Name each person as update_presence's exit_with wants them.
+
+    A family member carries their relation, as the Aula app shows it
+    ("Værge Et (Far)"); a saved suggestion is its name. Empty names and
+    repeats are left out.
+    """
+    names: list[str] = []
+    for person in persons:
+        name = person.name.strip()
+        if not name:
+            continue
+        if person.relation:
+            name = f"{name} ({person.relation})"
+        if name not in names:
+            names.append(name)
+    return names
 
 
 def day_templates_by_child(

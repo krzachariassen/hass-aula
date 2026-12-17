@@ -194,6 +194,9 @@ class AulaPresenceSensor(AulaEntity[AulaPresenceCoordinator], SensorEntity):
             # How the child leaves today: picked_up_by, self_decider, send_home,
             # go_home_with or drop_off_time, as update_presence names them.
             "activity_type": child_data.activity_type,
+            # Who may pick the child up, named as update_presence's exit_with
+            # wants them ("Værge Et (Far)"); None until Aula has been asked.
+            "pickup_responsibles": child_data.pickup_responsibles,
             # Naps as the institution registered them, e.g.
             # [{"id": 27707363, "startTime": "12:05:00", "endTime": "13:15:00"}].
             # These are dicts of JSON scalars, so unlike `location` they

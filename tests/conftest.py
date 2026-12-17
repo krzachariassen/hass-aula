@@ -586,6 +586,7 @@ def mock_aula_client() -> Generator[AsyncMock]:
         client.get_profile = AsyncMock(return_value=mock_profile())
         client.get_daily_overview = AsyncMock(return_value=mock_daily_overview())
         client.get_presence_templates = AsyncMock(return_value=[])
+        client.get_pickup_responsibles = AsyncMock(return_value=[])
         # Like aula, answer with a list for every requested child.
         client.get_calendar_events_by_child = AsyncMock(
             side_effect=lambda child_ids, _start, _end: {
