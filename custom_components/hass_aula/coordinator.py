@@ -159,7 +159,7 @@ def _tolerate_transient_failures[DataT](
 
 def _get_child_widget_id(child: Child) -> str:
     """Get the widget user ID for a child from its raw data."""
-    # TODO(aula-package): Child does not expose userId as a public field.  # noqa: TD003, FIX002, E501
+    # TODO(aula-package): Child does not expose userId as a public field.  # noqa: TD003, FIX002
     # Add Child.user_id to the aula package, then replace this _raw access.
     raw = child._raw  # noqa: SLF001
     if raw:
@@ -170,7 +170,13 @@ def _get_child_widget_id(child: Child) -> str:
 class _PresenceChildData:
     """Presence data for a single child: today's overview and the days planned ahead."""
 
-    __slots__ = ("overview", "planned_days", "self_decider_end", "self_decider_start")
+    __slots__ = (
+        "activity_type",
+        "overview",
+        "planned_days",
+        "self_decider_end",
+        "self_decider_start",
+    )
 
     def __init__(
         self,
@@ -180,8 +186,10 @@ class _PresenceChildData:
     ) -> None:
         self.overview = overview
         self.planned_days = planned_days
+        planned = _todays_plan(planned_days, today)
+        self.activity_type = _activity_name(planned.activity_type if planned else None)
         self.self_decider_start, self.self_decider_end = _self_decider_window(
-            planned_days, today
+            planned, overview
         )
 
 
@@ -255,18 +263,47 @@ def day_templates_by_child(
     return result
 
 
-def _self_decider_window(
-    days: list[DayTemplate], today: date
-) -> tuple[str | None, str | None]:
-    """Return today's self-decider window, or no window on another kind of day."""
+def _todays_plan(days: list[DayTemplate], today: date) -> DayTemplate | None:
+    """
+    Return today's planned day.
+
+    A day changed for today alone comes back beside the repeating one it
+    overrides; the one for today alone is today's.
+    """
     today_iso = today.isoformat()
-    for day in days:
-        if (
-            day.by_date == today_iso
-            and day.activity_type == ActivityType.SELF_DECIDER.value
-        ):
-            return day.self_decider_start_time, day.self_decider_end_time
-    return None, None
+    todays = [day for day in days if day.by_date and day.by_date[:10] == today_iso]
+    once = [day for day in todays if (day.repeat_pattern or "never").lower() == "never"]
+    if once:
+        return once[0]
+    return todays[0] if todays else None
+
+
+def _activity_name(value: int | None) -> str | None:
+    """Name how the child leaves, as the update_presence action names it."""
+    try:
+        return ActivityType(value).name.lower() if value is not None else None
+    except ValueError:
+        return None
+
+
+def _self_decider_window(
+    planned: DayTemplate | None, overview: DailyOverview | None
+) -> tuple[str | None, str | None]:
+    """
+    Return today's self-decider window, or no window on another kind of day.
+
+    The day overview carries the window as it stands today, which is what the
+    Aula app shows; the planned day is the fallback.
+    """
+    if planned is not None and planned.activity_type != ActivityType.SELF_DECIDER.value:
+        return None, None
+    start = getattr(overview, "self_decider_start_time", None) if overview else None
+    end = getattr(overview, "self_decider_end_time", None) if overview else None
+    if isinstance(start, str) or isinstance(end, str):
+        return start, end
+    if planned is None:
+        return None, None
+    return planned.self_decider_start_time, planned.self_decider_end_time
 
 
 class AulaCalendarCoordinator(

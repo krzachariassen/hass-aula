@@ -44,6 +44,7 @@ from .conftest import (
     mock_appointment,
     mock_assignment_reminder,
     mock_daily_overview,
+    mock_day_template,
     mock_easyiq_homework,
     mock_library_loan,
     mock_library_status,
@@ -53,6 +54,7 @@ from .conftest import (
     mock_mu_weekly_letter,
     mock_mu_weekly_person,
     mock_presence_templates,
+    mock_presence_week,
     mock_team_reminder,
     mock_user_reminders,
 )
@@ -1182,3 +1184,104 @@ async def test_latest_messages_sensor_reports_no_attachments_on_failure(
     state = hass.states.get("sensor.test_parent_latest_messages")
     assert state is not None
     assert state.attributes["messages"][0]["has_attachments"] is False
+
+
+async def _presence_state(
+    hass: HomeAssistant,
+    mock_aula_client: AsyncMock,
+    overview: object,
+    days: list[object],
+) -> object:
+    """Set up with one day overview and today's planned days; return the presence sensor's state."""
+    mock_aula_client.get_daily_overview = AsyncMock(return_value=overview)
+    mock_aula_client.get_presence_templates = AsyncMock(
+        return_value=[mock_presence_week(1, days)]
+    )
+    entry = make_config_entry()
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return hass.states.get("sensor.test_child_presence_status")
+
+
+async def test_self_decider_window_is_todays_own(
+    hass: HomeAssistant,
+    mock_aula_client: AsyncMock,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The window changed for today wins over the week's plan, as the Aula app shows it."""
+    freezer.move_to("2024-01-15 12:00:00+00:00")
+    planned = mock_day_template(
+        by_date="2024-01-15",
+        activity_type=ActivityType.SELF_DECIDER,
+        repeat_pattern="weekly",
+        self_decider_start_time="13:30:00",
+        self_decider_end_time="16:00:00",
+    )
+    state = await _presence_state(
+        hass,
+        mock_aula_client,
+        mock_daily_overview(self_decider_start="15:00:00", self_decider_end="16:00:00"),
+        [planned],
+    )
+    assert state.attributes["self_decider_start_time"] == "15:00:00"
+    assert state.attributes["self_decider_end_time"] == "16:00:00"
+    assert state.attributes["activity_type"] == "self_decider"
+
+
+async def test_a_day_planned_for_today_alone_wins_over_the_repeating_one(
+    hass: HomeAssistant,
+    mock_aula_client: AsyncMock,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Of today's planned days, the one for today alone is today's."""
+    freezer.move_to("2024-01-15 12:00:00+00:00")
+    weekly = mock_day_template(
+        by_date="2024-01-15",
+        activity_type=ActivityType.SELF_DECIDER,
+        repeat_pattern="weekly",
+        self_decider_start_time="13:30:00",
+        self_decider_end_time="16:00:00",
+    )
+    today = mock_day_template(
+        by_date="2024-01-15",
+        activity_type=ActivityType.SELF_DECIDER,
+        repeat_pattern="never",
+        self_decider_start_time="15:00:00",
+        self_decider_end_time="16:00:00",
+    )
+    state = await _presence_state(
+        hass, mock_aula_client, mock_daily_overview(), [weekly, today]
+    )
+    assert state.attributes["self_decider_start_time"] == "15:00:00"
+
+
+async def test_activity_type_says_how_the_child_leaves_today(
+    hass: HomeAssistant,
+    mock_aula_client: AsyncMock,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Picked up by someone: that, and no window, whatever the day overview holds."""
+    freezer.move_to("2024-01-15 12:00:00+00:00")
+    picked = mock_day_template(
+        by_date="2024-01-15", activity_type=ActivityType.PICKED_UP_BY, exit_with="Far"
+    )
+    state = await _presence_state(
+        hass,
+        mock_aula_client,
+        mock_daily_overview(self_decider_start="15:00:00", self_decider_end="16:00:00"),
+        [picked],
+    )
+    assert state.attributes["activity_type"] == "picked_up_by"
+    assert state.attributes["self_decider_start_time"] is None
+
+
+async def test_activity_type_is_none_without_a_plan_for_today(
+    hass: HomeAssistant,
+    mock_aula_client: AsyncMock,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """No planned day today: no activity type."""
+    freezer.move_to("2024-01-15 12:00:00+00:00")
+    state = await _presence_state(hass, mock_aula_client, mock_daily_overview(), [])
+    assert state.attributes["activity_type"] is None

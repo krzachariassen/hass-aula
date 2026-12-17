@@ -134,6 +134,8 @@ def mock_daily_overview(
     *,
     is_default_entry_time: bool = False,
     is_default_exit_time: bool = False,
+    self_decider_start: str | None = None,
+    self_decider_end: str | None = None,
 ) -> MagicMock:
     """
     Create a mock DailyOverview object.
@@ -161,6 +163,8 @@ def mock_daily_overview(
     overview.exit_with = exit_with
     overview.location = PresenceLocation(name=location) if location else None
     overview.sleep_intervals = sleep_intervals if sleep_intervals is not None else []
+    overview.self_decider_start_time = self_decider_start
+    overview.self_decider_end_time = self_decider_end
     return overview
 
 
