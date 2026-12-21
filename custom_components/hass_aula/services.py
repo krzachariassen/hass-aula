@@ -492,7 +492,13 @@ async def _async_report_sick(call: ServiceCall) -> None:
         async def report(client: AulaApiClient, ids: list[int] = child_ids) -> bool:
             return await client.update_presence_status(ids, status)
 
-        await _async_call_aula(entry, report)
+        if not await _async_call_aula(entry, report):
+            # Aula answers False when it refuses the change, for example when
+            # the institution does not let guardians report sick.
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="sick_report_refused",
+            )
         await entry.runtime_data.presence_coordinator.async_request_refresh()
 
 

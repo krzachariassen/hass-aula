@@ -1318,8 +1318,8 @@ async def test_pickup_responsibles_are_named_as_exit_with_wants_them(
                 ("Værge Et", "Far", False),
                 ("Værge To", "Mor", False),
                 ("  ", None, True),
-                ("Nabo Tre", None, True),
-                ("Nabo Tre", None, True),
+                ("Nabo Fire", None, True),
+                ("Nabo Fire", None, True),
             ),
             _pickup(2, ("Someone Else", "Far", False)),
         ]
@@ -1328,7 +1328,7 @@ async def test_pickup_responsibles_are_named_as_exit_with_wants_them(
     assert state.attributes["pickup_responsibles"] == [
         "Værge Et (Far)",
         "Værge To (Mor)",
-        "Nabo Tre",
+        "Nabo Fire",
     ]
     mock_aula_client.get_pickup_responsibles.assert_awaited_once_with([1])
 
@@ -1338,7 +1338,7 @@ async def test_pickup_responsibles_failing_keep_presence_and_are_read_hourly(
     mock_aula_client: AsyncMock,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """A failed reading leaves the list unknown, not the presence; then hourly."""
+    """A failed reading leaves the list unknown, not the presence; retried hourly."""
     freezer.move_to("2024-01-15 12:00:00+00:00")
     mock_aula_client.get_pickup_responsibles = AsyncMock(
         side_effect=AulaConnectionError("down")
@@ -1347,12 +1347,16 @@ async def test_pickup_responsibles_failing_keep_presence_and_are_read_hourly(
     assert state.state != "unavailable"
     assert state.attributes["pickup_responsibles"] is None
 
+    # A failed reading waits the hour too, not the next poll.
     mock_aula_client.get_pickup_responsibles = AsyncMock(
         return_value=[_pickup(1, ("Værge Et", "Far", False))]
     )
     coordinator = hass.config_entries.async_entries(DOMAIN)[
         0
     ].runtime_data.presence_coordinator
+    await coordinator.async_refresh()
+    mock_aula_client.get_pickup_responsibles.assert_not_awaited()
+    freezer.tick(timedelta(hours=1, minutes=1))
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     assert hass.states.get("sensor.test_child_presence_status").attributes[

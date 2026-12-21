@@ -65,8 +65,6 @@ update_presence:
       selector:
         datetime:
 
-# No "response" key: hassfest allows only fields/target/name/description. The
-# response is advertised by supports_response on the Python registration.
 report_sick:
   target:
     entity:
@@ -79,6 +77,8 @@ report_sick:
       selector:
         boolean:
 
+# No "response" key: hassfest allows only fields/target/name/description. The
+# response is advertised by supports_response on the Python registration.
 get_thread_messages:
   fields:
     thread_id:

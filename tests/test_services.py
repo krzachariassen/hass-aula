@@ -1596,7 +1596,7 @@ async def test_report_sick_reports_and_takes_back(
     hass: HomeAssistant,
     mock_aula_client: AsyncMock,
 ) -> None:
-    """Sick is reported for the targeted child, and taken back, then presence is read again."""
+    """Sick is reported for the child and taken back; presence is read again."""
     await _setup_integration(hass, mock_aula_client)
     mock_aula_client.update_presence_status = AsyncMock(return_value=True)
     before = mock_aula_client.get_daily_overview.await_count
@@ -1618,6 +1618,26 @@ async def test_report_sick_reports_and_takes_back(
         None, *mock_aula_client.update_presence_status.await_args.args
     )
     assert mock_aula_client.get_daily_overview.await_count > before
+
+
+async def test_report_sick_refused_fails_the_action(
+    hass: HomeAssistant,
+    mock_aula_client: AsyncMock,
+) -> None:
+    """A sick report Aula refuses fails the action instead of seeming to work."""
+    await _setup_integration(hass, mock_aula_client)
+    mock_aula_client.update_presence_status = AsyncMock(return_value=False)
+
+    for sick in (True, False):
+        with pytest.raises(HomeAssistantError) as err:
+            await hass.services.async_call(
+                DOMAIN,
+                SERVICE_REPORT_SICK,
+                {ATTR_ENTITY_ID: ["sensor.test_child_presence_status"], "sick": sick},
+                blocking=True,
+            )
+        assert err.value.translation_key == "sick_report_refused"
+    assert mock_aula_client.update_presence_status.await_count == 2
 
 
 async def test_report_sick_description_loads(

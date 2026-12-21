@@ -167,7 +167,7 @@ def _tolerate_transient_failures[DataT](
 
 def _get_child_widget_id(child: Child) -> str:
     """Get the widget user ID for a child from its raw data."""
-    # TODO(aula-package): Child does not expose userId as a public field.  # noqa: TD003, FIX002
+    # TODO(aula-package): Child does not expose userId as a public field.  # noqa: TD003, FIX002, E501
     # Add Child.user_id to the aula package, then replace this _raw access.
     raw = child._raw  # noqa: SLF001
     if raw:
@@ -274,6 +274,8 @@ class AulaPresenceCoordinator(
 
         A failed reading keeps the last one: the list is a convenience for
         update_presence's exit_with, never a reason to fail today's presence.
+        It is tried again after the same hour, so a reading Aula keeps
+        refusing is not asked for on every poll.
         """
         now = dt_util.utcnow()
         if (
@@ -281,6 +283,7 @@ class AulaPresenceCoordinator(
             and now - self._pickup_read < PICKUP_RESPONSIBLES_INTERVAL
         ):
             return
+        self._pickup_read = now
         try:
             answers = await self.client.get_pickup_responsibles(child_ids)
         except HttpRequestError as err:
@@ -289,7 +292,6 @@ class AulaPresenceCoordinator(
         self._pickup = {
             answer.uni_student_id: pickup_names(answer.persons) for answer in answers
         }
-        self._pickup_read = now
 
 
 def pickup_names(persons: list[PickupPerson]) -> list[str]:
